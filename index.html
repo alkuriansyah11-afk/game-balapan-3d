@@ -22,11 +22,10 @@
       backdrop-filter: blur(8px); padding: 8px 10px; border-radius: 12px;
       font-size: 13px;
     }
-    select, button, input[type="range"] {
+    select, button {
       background: #1e293b; color: #fff; border: 1px solid rgba(255,255,255,0.2);
       border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 600;
     }
-    input[type="range"] { padding: 0; width: 95px; accent-color: #3b82f6; }
     button:active { transform: scale(0.96); }
     #status {
       position: fixed; left: 12px; bottom: 12px; z-index: 10;
@@ -65,9 +64,6 @@
         <option value="2">Baji 90 (car_03.glb)</option>
         <option value="3">Kilat R (car_04.glb)</option>
       </select>
-      <input id="degSlider" type="range" min="0" max="359" step="1" value="0" />
-      <span id="degLabel">0°</span>
-      <button id="copyBtn" type="button">Salin</button>
       <button id="resetBtn" type="button">Reset</button>
     </div>
     <div class="panel">
@@ -95,10 +91,10 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
     const CARS = [
-      { name: 'Elang GT', file: './car_01.glb', rot: Math.PI,        targetLen: 4.6, color: 0xeab308 },
-      { name: 'Bara',     file: './car_02.glb', rot: Math.PI * 1.25, targetLen: 4.6, color: 0xef4444 },
-      { name: 'Baji 90',  file: './car_03.glb', rot: Math.PI,        targetLen: 4.6, color: 0x991b1b },
-      { name: 'Kilat R',  file: './car_04.glb', rot: 0,              targetLen: 4.6, color: 0xfacc15 }
+      { name: 'Elang GT', file: './car_01.glb', rot: Math.PI,                targetLen: 4.6, color: 0xeab308 },
+      { name: 'Bara',     file: './car_02.glb', rot: (64 * Math.PI) / 180,   targetLen: 4.6, color: 0xef4444 },
+      { name: 'Baji 90',  file: './car_03.glb', rot: Math.PI,                targetLen: 4.6, color: 0x991b1b },
+      { name: 'Kilat R',  file: './car_04.glb', rot: (180 * Math.PI) / 180,  targetLen: 4.6, color: 0xfacc15 }
     ];
 
     const scene = new THREE.Scene();
@@ -158,11 +154,8 @@
     const loader = new GLTFLoader();
     const statusEl = document.getElementById('status');
     const carSelect = document.getElementById('carSelect');
-    const degSlider = document.getElementById('degSlider');
-    const degLabel = document.getElementById('degLabel');
 
     let currentCarIdx = 0;
-    const userRotDeg = [0, 0, 0, 0];
     let speed = 0;
     let steer = 0;
     const keys = { left: false, right: false, gas: false, brake: false };
@@ -200,28 +193,14 @@
       obj.position.y -= box2.min.y;
     }
 
-    function getTotalDeg(idx) {
-      const cfg = CARS[idx];
-      const baseDeg = Math.round((cfg.rot * 180) / Math.PI) % 360;
-      return (baseDeg + userRotDeg[idx] + 360) % 360;
-    }
-
-    function applyPivotRotation() {
-      const cfg = CARS[currentCarIdx];
-      const totalDeg = getTotalDeg(currentCarIdx);
-      modelPivot.rotation.y = (totalDeg * Math.PI) / 180;
-      degSlider.value = String(totalDeg);
-      degLabel.textContent = `${totalDeg}°`;
-      statusEl.textContent = `OK: ${cfg.name} siap balapan (rot ${totalDeg}°)`;
-    }
-
     function loadCar(idx) {
       currentCarIdx = idx;
       const cfg = CARS[idx];
       modelHolder.clear();
+      modelPivot.rotation.y = cfg.rot;
       statusEl.textContent = `Memuat ${cfg.name}...`;
 
-      const url = `${cfg.file}?v=9`;
+      const url = `${cfg.file}?v=final`;
       loader.load(
         url,
         (gltf) => {
@@ -234,14 +213,13 @@
           });
           fitAndGround(model, cfg.targetLen);
           modelHolder.add(model);
-          applyPivotRotation();
+          statusEl.textContent = `OK: ${cfg.name} siap balapan`;
         },
         undefined,
         () => {
           const fb = makeFallbackCar(cfg.color);
           fitAndGround(fb, cfg.targetLen);
           modelHolder.add(fb);
-          applyPivotRotation();
           statusEl.textContent = `Fallback ${cfg.name} (${cfg.file} gagal dimuat)`;
         }
       );
@@ -257,23 +235,6 @@
     carSelect.addEventListener('change', (e) => {
       loadCar(Number(e.target.value));
       resetGame();
-    });
-
-    degSlider.addEventListener('input', (e) => {
-      const cfg = CARS[currentCarIdx];
-      const baseDeg = Math.round((cfg.rot * 180) / Math.PI) % 360;
-      const targetDeg = Number(e.target.value);
-      userRotDeg[currentCarIdx] = (targetDeg - baseDeg + 360) % 360;
-      applyPivotRotation();
-    });
-
-    document.getElementById('copyBtn').addEventListener('click', () => {
-      const cfg = CARS[currentCarIdx];
-      const totalDeg = getTotalDeg(currentCarIdx);
-      const radExpr = `(${totalDeg} * Math.PI) / 180`;
-      const text = `{ name: '${cfg.name}', file: '${cfg.file}', rot: ${radExpr}, targetLen: ${cfg.targetLen}, color: 0x${cfg.color.toString(16)} }`;
-      navigator.clipboard?.writeText(text).catch(() => {});
-      statusEl.textContent = `Tersalin: ${text}`;
     });
 
     document.getElementById('resetBtn').addEventListener('click', resetGame);
