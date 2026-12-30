@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Game Balapan 3D</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: #090d16; color: #fff;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #hud {
+      position: fixed; top: 12px; left: 12px; right: 12px; z-index: 10;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+      pointer-events: none;
+    }
+    .panel {
+      pointer-events: auto; display: flex; gap: 8px; align-items: center;
+      background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(255,255,255,0.16);
+      backdrop-filter: blur(8px); padding: 8px 10px; border-radius: 12px;
+      font-size: 13px;
+    }
+    select, button {
+      background: #1e293b; color: #fff; border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 600;
+    }
+    button:active { transform: scale(0.96); }
+    #status {
+      position: fixed; left: 12px; bottom: 12px; z-index: 10;
+      background: rgba(0,0,0,0.65); padding: 6px 10px; border-radius: 8px;
+      font-size: 12px; color: #cbd5e1;
+    }
+    #controls {
+      position: fixed; left: 12px; right: 12px; bottom: 52px; z-index: 10;
+      display: flex; justify-content: space-between; pointer-events: none;
+    }
+    .pad { display: flex; gap: 10px; pointer-events: auto; }
+    .btn-ctrl {
+      width: 66px; height: 66px; border-radius: 18px;
+      background: rgba(15, 23, 42, 0.78); border: 1px solid rgba(255,255,255,0.22);
+      color: #fff; font-size: 22px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      user-select: none; touch-action: none;
+    }
+    .btn-ctrl.active { background: #2563eb; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div class="panel">
+      <select id="carSelect">
+        <option value="0">Elang GT (car_01.glb)</option>
+        <option value="1">Bara (car_02.glb)</option>
+        <option value="2">Baji 90 (car_03.glb)</option>
+        <option value="3">Kilat R (car_04.glb)</option>
+      </select>
+      <button id="rotBtn" type="button">Putar 90°</button>
+      <button id="resetBtn" type="button">Reset</button>
+    </div>
+    <div class="panel">
+      <span id="speedTxt">0 km/h</span>
+      <span>•</span>
+      <span id="distTxt">0 m</span>
+    </div>
+  </div>
+
+  <div id="controls">
+    <div class="pad">
+      <div class="btn-ctrl" id="btnLeft">◀</div>
+      <div class="btn-ctrl" id="btnRight">▶</div>
+    </div>
+    <div class="pad">
+      <div class="btn-ctrl" id="btnBrake">REM</div>
+      <div class="btn-ctrl" id="btnGas">GAS</div>
+    </div>
+  </div>
+
+  <div id="status">Memuat game...</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+    // Keempat mobil sudah sejajar, lalu ditambah 180° (Math.PI) agar menghadap ke depan jalan
+    const CARS = [
+      { name: 'Elang GT', file: './car_01.glb', rot: Math.PI, targetLen: 4.6, color: 0xeab308 },
+      { name: 'Bara',     file: './car_02.glb', rot: Math.PI, targetLen: 4.6, color: 0xef4444 },
+      { name: 'Baji 90',  file: './car_03.glb', rot: Math.PI, targetLen: 4.6, color: 0x991b1b },
+      { name: 'Kilat R',  file: './car_04.glb', rot: Math.PI, targetLen: 4.6, color: 0xfacc15 }
+    ];
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1220);
+    scene.fog = new THREE.Fog(0x0b1220, 35, 140);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 250);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x334155, 1.3));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 2.0);
+    dirLight.position.set(12, 25, 10);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const ROAD_W = 12;
+    const ROAD_L = 400;
+    const road = new THREE.Mesh(
+      new THREE.PlaneGeometry(ROAD_W, ROAD_L),
+      new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.85 })
+    );
+    road.rotation.x = -Math.PI / 2;
+    road.position.z = -ROAD_L / 2 + 20;
+    road.receiveShadow = true;
+    scene.add(road);
+
+    const grass = new THREE.Mesh(
+      new THREE.PlaneGeometry(180, ROAD_L),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 1 })
+    );
+    grass.rotation.x = -Math.PI / 2;
+    grass.position.y = -0.05;
+    grass.position.z = -ROAD_L / 2 + 20;
+    scene.add(grass);
+
+    for (let z = 10; z > -ROAD_L + 20; z -= 10) {
+      const line = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.25, 4.5),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(0, 0.02, z);
+      scene.add(line);
+    }
+
+    const playerRoot = new THREE.Group();
+    const modelPivot = new THREE.Group();
+    const modelHolder = new THREE.Group();
+    modelPivot.add(modelHolder);
+    playerRoot.add(modelPivot);
+    scene.add(playerRoot);
+
+    const loader = new GLTFLoader();
+    const statusEl = document.getElementById('status');
+    const carSelect = document.getElementById('carSelect');
+
+    let currentCarIdx = 0;
+    const userRotOffset = [0, 0, 0, 0];
+    let speed = 0;
+    let steer = 0;
+    const keys = { left: false, right: false, gas: false, brake: false };
+
+    function makeFallbackCar(color) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(2.0, 0.9, 4.5),
+        new THREE.MeshStandardMaterial({ color })
+      );
+      body.position.y = 0.7;
+      g.add(body);
+      return g;
+    }
+
+    function fitAndGround(obj, targetLen) {
+      obj.rotation.set(0, 0, 0);
+      obj.position.set(0, 0, 0);
+      obj.scale.set(1, 1, 1);
+      obj.updateMatrixWorld(true);
+
+      const box1 = new THREE.Box3().setFromObject(obj);
+      const size1 = new THREE.Vector3();
+      box1.getSize(size1);
+      const maxDim = Math.max(size1.x, size1.z) || 1;
+      obj.scale.setScalar(targetLen / maxDim);
+      obj.updateMatrixWorld(true);
+
+      const box2 = new THREE.Box3().setFromObject(obj);
+      const center = new THREE.Vector3();
+      box2.getCenter(center);
+
+      obj.position.x -= center.x;
+      obj.position.z -= center.z;
+      obj.position.y -= box2.min.y;
+    }
+
+    function applyPivotRotation() {
+      const cfg = CARS[currentCarIdx];
+      const total = (cfg.rot + userRotOffset[currentCarIdx]) % (Math.PI * 2);
+      modelPivot.rotation.y = total;
+      const deg = Math.round((total * 180) / Math.PI) % 360;
+      statusEl.textContent = `OK: ${cfg.name} siap balapan (rot ${deg}°)`;
+    }
+
+    function loadCar(idx) {
+      currentCarIdx = idx;
+      const cfg = CARS[idx];
+      modelHolder.clear();
+      statusEl.textContent = `Memuat ${cfg.name}...`;
+
+      const url = `${cfg.file}?v=5`;
+      loader.load(
+        url,
+        (gltf) => {
+          const model = gltf.scene;
+          model.traverse((child) => {
+            if (child.isMesh) {
+              child.castShadow = true;
+              child.receiveShadow = true;
+            }
+          });
+          fitAndGround(model, cfg.targetLen);
+          modelHolder.add(model);
+          applyPivotRotation();
+        },
+        undefined,
+        () => {
+          const fb = makeFallbackCar(cfg.color);
+          fitAndGround(fb, cfg.targetLen);
+          modelHolder.add(fb);
+          applyPivotRotation();
+          statusEl.textContent = `Fallback ${cfg.name} (${cfg.file} gagal dimuat)`;
+        }
+      );
+    }
+
+    function resetGame() {
+      playerRoot.position.set(0, 0, 0);
+      playerRoot.rotation.set(0, 0, 0);
+      speed = 0;
+      steer = 0;
+    }
+
+    carSelect.addEventListener('change', (e) => {
+      loadCar(Number(e.target.value));
+      resetGame();
+    });
+
+    document.getElementById('rotBtn').addEventListener('click', () => {
+      userRotOffset[currentCarIdx] = (userRotOffset[currentCarIdx] + Math.PI * 0.5) % (Math.PI * 2);
+      applyPivotRotation();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', resetGame);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd') keys.right = true;
+      if (e.key === 'ArrowUp' || e.key === 'w') keys.gas = true;
+      if (e.key === 'ArrowDown' || e.key === 's') keys.brake = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
+      if (e.key === 'ArrowUp' || e.key === 'w') keys.gas = false;
+      if (e.key === 'ArrowDown' || e.key === 's') keys.brake = false;
+    });
+
+    function bindTouch(id, keyName) {
+      const el = document.getElementById(id);
+      const on = (ev) => { ev.preventDefault(); keys[keyName] = true; el.classList.add('active'); };
+      const off = (ev) => { ev.preventDefault(); keys[keyName] = false; el.classList.remove('active'); };
+      el.addEventListener('pointerdown', on);
+      el.addEventListener('pointerup', off);
+      el.addEventListener('pointercancel', off);
+      el.addEventListener('pointerleave', off);
+    }
+    bindTouch('btnLeft', 'left');
+    bindTouch('btnRight', 'right');
+    bindTouch('btnGas', 'gas');
+    bindTouch('btnBrake', 'brake');
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    loadCar(0);
+
+    const clock = new THREE.Clock();
+    const speedTxt = document.getElementById('speedTxt');
+    const distTxt = document.getElementById('distTxt');
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (keys.gas) speed += 26 * dt;
+      else if (keys.brake) speed -= 34 * dt;
+      else speed *= Math.pow(0.45, dt);
+
+      speed = THREE.MathUtils.clamp(speed, -10, 48);
+
+      const targetSteer = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
+      steer = THREE.MathUtils.lerp(steer, targetSteer, 10 * dt);
+
+      if (Math.abs(speed) > 0.2) {
+        playerRoot.rotation.y += steer * 1.45 * dt * Math.sign(speed);
+      }
+
+      playerRoot.position.x -= Math.sin(playerRoot.rotation.y) * speed * dt;
+      playerRoot.position.z -= Math.cos(playerRoot.rotation.y) * speed * dt;
+
+      const halfRoad = ROAD_W / 2 - 1.3;
+      if (playerRoot.position.x < -halfRoad) { playerRoot.position.x = -halfRoad; speed *= 0.7; }
+      if (playerRoot.position.x > halfRoad) { playerRoot.position.x = halfRoad; speed *= 0.7; }
+
+      if (playerRoot.position.z < -260) {
+        playerRoot.position.z += 240;
+      }
+
+      const camOffset = new THREE.Vector3(0, 4.2, 8.8).applyAxisAngle(
+        new THREE.Vector3(0, 1, 0),
+        playerRoot.rotation.y
+      );
+      camera.position.lerp(playerRoot.position.clone().add(camOffset), 8 * dt);
+      camera.lookAt(
+        playerRoot.position.x,
+        playerRoot.position.y + 1.2,
+        playerRoot.position.z - 4
+      );
+
+      speedTxt.textContent = `${Math.max(0, Math.round(speed * 3.6))} km/h`;
+      distTxt.textContent = `${Math.max(0, Math.round(-playerRoot.position.z))} m`;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
