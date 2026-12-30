@@ -91,12 +91,12 @@
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-    // Keempat mobil sudah sejajar, lalu ditambah 180° (Math.PI) agar menghadap ke depan jalan
+    // Elang GT, Baji 90, Kilat R sudah sejajar; Bara digeser 90° dari setelan sebelumnya
     const CARS = [
-      { name: 'Elang GT', file: './car_01.glb', rot: Math.PI, targetLen: 4.6, color: 0xeab308 },
-      { name: 'Bara',     file: './car_02.glb', rot: Math.PI, targetLen: 4.6, color: 0xef4444 },
-      { name: 'Baji 90',  file: './car_03.glb', rot: Math.PI, targetLen: 4.6, color: 0x991b1b },
-      { name: 'Kilat R',  file: './car_04.glb', rot: Math.PI, targetLen: 4.6, color: 0xfacc15 }
+      { name: 'Elang GT', file: './car_01.glb', rot: Math.PI,       targetLen: 4.6, color: 0xeab308 },
+      { name: 'Bara',     file: './car_02.glb', rot: Math.PI * 0.5, targetLen: 4.6, color: 0xef4444 },
+      { name: 'Baji 90',  file: './car_03.glb', rot: Math.PI,       targetLen: 4.6, color: 0x991b1b },
+      { name: 'Kilat R',  file: './car_04.glb', rot: 0,             targetLen: 4.6, color: 0xfacc15 }
     ];
 
     const scene = new THREE.Scene();
@@ -210,7 +210,7 @@
       modelHolder.clear();
       statusEl.textContent = `Memuat ${cfg.name}...`;
 
-      const url = `${cfg.file}?v=5`;
+      const url = `${cfg.file}?v=6`;
       loader.load(
         url,
         (gltf) => {
