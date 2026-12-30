@@ -91,7 +91,7 @@
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
-    // Rotasi disesuaikan agar kap/lampu depan menghadap ke depan jalan (-Z)
+    // Default rotY (radian) — bisa diubah langsung lewat tombol "Putar 90°"
     const CARS = [
       { name: 'Elang GT', file: './car_01.glb', rot: Math.PI * 0.5, targetLen: 4.6, color: 0xeab308 },
       { name: 'Bara',     file: './car_02.glb', rot: Math.PI * 0.5, targetLen: 4.6, color: 0xef4444 },
@@ -148,6 +148,8 @@
 
     const playerRoot = new THREE.Group();
     const modelPivot = new THREE.Group();
+    const modelHolder = new THREE.Group();
+    modelPivot.add(modelHolder);
     playerRoot.add(modelPivot);
     scene.add(playerRoot);
 
@@ -156,7 +158,7 @@
     const carSelect = document.getElementById('carSelect');
 
     let currentCarIdx = 0;
-    let extraRot = 0;
+    const userRotOffset = [0, 0, 0, 0];
     let speed = 0;
     let steer = 0;
     const keys = { left: false, right: false, gas: false, brake: false };
@@ -172,8 +174,9 @@
       return g;
     }
 
-    function normalizeCar(obj, targetLen, rotY) {
+    function fitAndGround(obj, targetLen) {
       obj.rotation.set(0, 0, 0);
+      obj.position.set(0, 0, 0);
       obj.scale.set(1, 1, 1);
       obj.updateMatrixWorld(true);
 
@@ -182,8 +185,6 @@
       box1.getSize(size1);
       const maxDim = Math.max(size1.x, size1.z) || 1;
       obj.scale.setScalar(targetLen / maxDim);
-
-      obj.rotation.y = rotY;
       obj.updateMatrixWorld(true);
 
       const box2 = new THREE.Box3().setFromObject(obj);
@@ -195,26 +196,23 @@
       obj.position.y -= box2.min.y;
     }
 
-    function applyCurrentRotation() {
+    function applyPivotRotation() {
       const cfg = CARS[currentCarIdx];
-      const totalRot = (cfg.rot + extraRot) % (Math.PI * 2);
-      const child = modelPivot.children[0];
-      if (child) {
-        normalizeCar(child, cfg.targetLen, totalRot);
-      }
-      const deg = Math.round((totalRot * 180) / Math.PI) % 360;
+      const total = (cfg.rot + userRotOffset[currentCarIdx]) % (Math.PI * 2);
+      modelPivot.rotation.y = total;
+      const deg = Math.round((total * 180) / Math.PI) % 360;
       statusEl.textContent = `OK: ${cfg.name} siap balapan (rot ${deg}°)`;
     }
 
     function loadCar(idx) {
       currentCarIdx = idx;
-      extraRot = 0;
       const cfg = CARS[idx];
-      modelPivot.clear();
+      modelHolder.clear();
       statusEl.textContent = `Memuat ${cfg.name}...`;
 
+      const url = `${cfg.file}?v=2`;
       loader.load(
-        cfg.file,
+        url,
         (gltf) => {
           const model = gltf.scene;
           model.traverse((child) => {
@@ -223,14 +221,16 @@
               child.receiveShadow = true;
             }
           });
-          modelPivot.add(model);
-          applyCurrentRotation();
+          fitAndGround(model, cfg.targetLen);
+          modelHolder.add(model);
+          applyPivotRotation();
         },
         undefined,
         () => {
           const fb = makeFallbackCar(cfg.color);
-          modelPivot.add(fb);
-          applyCurrentRotation();
+          fitAndGround(fb, cfg.targetLen);
+          modelHolder.add(fb);
+          applyPivotRotation();
           statusEl.textContent = `Fallback ${cfg.name} (${cfg.file} gagal dimuat)`;
         }
       );
@@ -249,8 +249,8 @@
     });
 
     document.getElementById('rotBtn').addEventListener('click', () => {
-      extraRot = (extraRot + Math.PI * 0.5) % (Math.PI * 2);
-      applyCurrentRotation();
+      userRotOffset[currentCarIdx] = (userRotOffset[currentCarIdx] + Math.PI * 0.5) % (Math.PI * 2);
+      applyPivotRotation();
     });
 
     document.getElementById('resetBtn').addEventListener('click', resetGame);
